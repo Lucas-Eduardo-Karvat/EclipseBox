@@ -6,13 +6,17 @@
 build/
 .flutter-plugins
 .flutter-plugins-dependencies
+*.iml
+*.ipr
+*.iws
+
+# Desktop ephemeral generated files
+linux/flutter/ephemeral/
+windows/flutter/ephemeral/
 
 # IDE / Editors
 .idea/
 .vscode/
-*.iml
-*.ipr
-*.iws
 
 # OS
 .DS_Store
