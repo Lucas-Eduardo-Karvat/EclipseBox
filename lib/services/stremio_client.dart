@@ -85,10 +85,12 @@ class StremioClient {
     final id = (map['id'] ?? manifestUrl).toString().trim();
     final name = (map['name'] ?? id).toString().trim();
 
+    final effectiveUrl = response.request?.url.toString() ?? manifestUrl;
+
     return RepositoryConfig(
-      id: id.isEmpty ? manifestUrl : id,
+      id: id.isEmpty ? effectiveUrl : id,
       name: name.isEmpty ? 'Add-on Stremio' : name,
-      url: manifestUrl,
+      url: effectiveUrl,
       kind: RepositoryKind.stremioManifest,
       description: (map['description'] ?? '').toString(),
       iconUrl: _cleanNullable(map['logo'] ?? map['icon']),
@@ -354,15 +356,29 @@ class StremioClient {
       if (streamUrl == null && infoHash == null) continue;
 
       final headers = <String, String>{};
+      String? filename;
       final hints = s['behaviorHints'];
-      if (hints is Map && hints['proxyHeaders'] is Map) {
-        final proxyHeaders = hints['proxyHeaders'] as Map;
-        if (proxyHeaders['request'] is Map) {
-          (proxyHeaders['request'] as Map).forEach((k, v) {
-            if (k != null && v != null) {
-              headers[k.toString()] = v.toString();
-            }
-          });
+      if (hints is Map) {
+        filename = _cleanNullable(hints['filename']);
+        if (hints['proxyHeaders'] is Map) {
+          final proxyHeaders = hints['proxyHeaders'] as Map;
+          if (proxyHeaders['request'] is Map) {
+            (proxyHeaders['request'] as Map).forEach((k, v) {
+              if (k != null && v != null) {
+                headers[k.toString()] = v.toString();
+              }
+            });
+          }
+        }
+      }
+
+      final trackers = <String>[];
+      if (s['sources'] is List) {
+        for (final src in s['sources'] as List) {
+          final text = src?.toString().trim() ?? '';
+          if (text.startsWith('tracker:')) {
+            trackers.add(text.substring('tracker:'.length));
+          }
         }
       }
 
@@ -380,6 +396,9 @@ class StremioClient {
         StreamSource(
           url: streamUrl,
           infoHash: infoHash,
+          fileIdx: s['fileIdx'] is num ? (s['fileIdx'] as num).toInt() : null,
+          filename: filename,
+          trackers: trackers,
           name: (s['name'] ?? repo.name).toString(),
           description: (s['title'] ?? s['description'] ?? '').toString(),
           addonName: repo.name,
@@ -532,6 +551,7 @@ class StremioClient {
       type: MediaType.fromString(rawTypeValue),
       rawType: rawTypeValue,
       posterShape: _cleanNullable(meta['posterShape']),
+      logoUrl: _cleanNullable(meta['logo']),
       posterUrl: _cleanNullable(meta['poster']),
       backdropUrl: _cleanNullable(meta['background'] ?? meta['banner']),
       overview: (meta['description'] ?? meta['overview'] ?? '').toString(),

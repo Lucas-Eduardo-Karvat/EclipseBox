@@ -1,3 +1,5 @@
+import '../utils/channel_logo_resolver.dart';
+
 enum MediaType {
   movie,
   series,
@@ -124,6 +126,7 @@ class MediaItem {
     required this.type,
     this.rawType,
     this.posterShape,
+    this.logoUrl,
     this.posterUrl,
     this.backdropUrl,
     this.overview = '',
@@ -140,6 +143,7 @@ class MediaItem {
   final MediaType type;
   final String? rawType;
   final String? posterShape;
+  final String? logoUrl;
   final String? posterUrl;
   final String? backdropUrl;
   final String overview;
@@ -148,6 +152,8 @@ class MediaItem {
   final List<String> genres;
   final String? runtime;
   final List<EpisodeItem> episodes;
+
+  static final RegExp _imdbRegex = RegExp(r'^tt\d+$');
 
   String get effectiveStremioType =>
       (rawType != null && rawType!.trim().isNotEmpty)
@@ -160,6 +166,30 @@ class MediaItem {
   bool get isEpisodic =>
       type == MediaType.series || type == MediaType.anime || episodes.isNotEmpty;
 
+  String? get effectiveBackdropUrl {
+    if (backdropUrl != null && backdropUrl!.trim().isNotEmpty) {
+      return backdropUrl;
+    }
+    if (_imdbRegex.hasMatch(id)) {
+      return 'https://images.metahub.space/background/medium/$id/img';
+    }
+    return posterUrl;
+  }
+
+  String? get effectiveLogoUrl {
+    if (logoUrl != null && logoUrl!.trim().isNotEmpty) {
+      return logoUrl;
+    }
+    if (_imdbRegex.hasMatch(id)) {
+      return 'https://images.metahub.space/logo/medium/$id/img';
+    }
+    return null;
+  }
+
+  String? get channelFallbackLogoUrl => type == MediaType.live
+      ? ChannelLogoResolver.resolveFallbackLogo(title: title, id: id)
+      : null;
+
   MediaItem copyWith({
     String? id,
     String? sourceId,
@@ -167,6 +197,7 @@ class MediaItem {
     MediaType? type,
     String? rawType,
     String? posterShape,
+    String? logoUrl,
     String? posterUrl,
     String? backdropUrl,
     String? overview,
@@ -183,6 +214,7 @@ class MediaItem {
       type: type ?? this.type,
       rawType: rawType ?? this.rawType,
       posterShape: posterShape ?? this.posterShape,
+      logoUrl: logoUrl ?? this.logoUrl,
       posterUrl: posterUrl ?? this.posterUrl,
       backdropUrl: backdropUrl ?? this.backdropUrl,
       overview: overview ?? this.overview,
@@ -201,6 +233,7 @@ class MediaItem {
     'type': type.name,
     'rawType': rawType,
     'posterShape': posterShape,
+    'logoUrl': logoUrl,
     'posterUrl': posterUrl,
     'backdropUrl': backdropUrl,
     'overview': overview,
@@ -236,6 +269,7 @@ class MediaItem {
       type: MediaType.fromString(rawTypeValue),
       rawType: rawTypeValue,
       posterShape: _nullableString(json['posterShape']),
+      logoUrl: _nullableString(json['logoUrl'] ?? json['logo']),
       posterUrl: _nullableString(json['posterUrl'] ?? json['poster']),
       backdropUrl: _nullableString(
         json['backdropUrl'] ?? json['background'] ?? json['banner'],
@@ -289,6 +323,9 @@ class StreamSource {
   const StreamSource({
     this.url,
     this.infoHash,
+    this.fileIdx,
+    this.filename,
+    this.trackers = const [],
     required this.name,
     this.description = '',
     required this.addonName,
@@ -298,6 +335,9 @@ class StreamSource {
 
   final String? url;
   final String? infoHash;
+  final int? fileIdx;
+  final String? filename;
+  final List<String> trackers;
   final String name;
   final String description;
   final String addonName;
@@ -312,20 +352,68 @@ class StreamSource {
       (infoHash != null && infoHash!.trim().isNotEmpty) ||
       (url != null && url!.startsWith('magnet:'));
 
+  String get _combinedText => '$name $description ${filename ?? ''}';
+
+  int? get seeders {
+    final m1 = RegExp(r'👤\s*(\d+)').firstMatch(_combinedText);
+    if (m1 != null) return int.tryParse(m1.group(1)!);
+    final m2 = RegExp(
+      r'\b(?:seeds?|seeders?|peers?)[:\s]+(\d+)',
+      caseSensitive: false,
+    ).firstMatch(_combinedText);
+    if (m2 != null) return int.tryParse(m2.group(1)!);
+    return null;
+  }
+
+  int get resolutionScore {
+    final lower = _combinedText.toLowerCase();
+    if (lower.contains('1080p') || lower.contains('fhd')) return 300;
+    if (lower.contains('720p') || lower.contains(' hd')) return 240;
+    if (lower.contains('2160p') || lower.contains('4k') || lower.contains('uhd')) {
+      return 180;
+    }
+    if (lower.contains('480p')) return 90;
+    return 120;
+  }
+
+  String get qualityBadge {
+    final lower = _combinedText.toLowerCase();
+    if (lower.contains('2160p') || lower.contains('4k') || lower.contains('uhd')) {
+      return '4K';
+    }
+    if (lower.contains('1080p') || lower.contains('fhd')) return '1080p';
+    if (lower.contains('720p')) return '720p';
+    if (lower.contains('480p')) return '480p';
+    return isDirectPlayable ? 'HLS' : 'P2P';
+  }
+
+  bool get isUndesirableFormat => RegExp(
+    r'\b(3d|sbs|hsbs|full-sbs|cam|hdcam|ts|telesync|hdts)\b',
+    caseSensitive: false,
+  ).hasMatch(_combinedText);
+
+  bool get hasPtBrAudio => RegExp(
+    r'\b(dublado|dub|pt-br|ptbr|portugues|português|dual|multi|nacional)\b|🇧🇷|🇵🇹',
+    caseSensitive: false,
+  ).hasMatch(_combinedText);
+
   String get displayTitle {
-    if (name.trim().isNotEmpty && description.trim().isNotEmpty) {
-      return '${name.trim()} — ${description.trim().replaceAll('\n', ' • ')}';
+    final cleanName = name.trim().replaceAll('\n', ' • ');
+    final cleanDesc = description.trim().replaceAll('\n', ' • ');
+    if (cleanName.isNotEmpty && cleanDesc.isNotEmpty) {
+      return '$cleanName — $cleanDesc';
     }
-    if (name.trim().isNotEmpty) return name.trim();
-    if (description.trim().isNotEmpty) {
-      return description.trim().replaceAll('\n', ' • ');
-    }
+    if (cleanName.isNotEmpty) return cleanName;
+    if (cleanDesc.isNotEmpty) return cleanDesc;
     return addonName;
   }
 
   Map<String, dynamic> toJson() => {
     'url': url,
     'infoHash': infoHash,
+    'fileIdx': fileIdx,
+    'filename': filename,
+    'trackers': trackers,
     'name': name,
     'description': description,
     'addonName': addonName,
