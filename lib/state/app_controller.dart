@@ -7,22 +7,32 @@ import '../core/models/library_models.dart';
 import '../core/models/media_models.dart';
 import '../core/models/repository_models.dart';
 import '../services/repository_aggregator.dart';
+import '../services/stream_resolver.dart';
+import '../services/torrent_engine.dart';
 
 enum AppTab { home, search, myList, history, repositories, settings }
+
+enum HomeCategoryFilter { all, series, movies, live }
 
 class AppController extends ChangeNotifier {
   AppController({
     required this.database,
     required this.aggregator,
-  });
+    TorrentEngineService? torrentEngine,
+    StreamResolver? streamResolver,
+  }) : torrentEngine = torrentEngine ?? TorrentEngineService(),
+       streamResolver = streamResolver ?? StreamResolver();
 
   final AppDatabase database;
   final RepositoryAggregator aggregator;
+  final TorrentEngineService torrentEngine;
+  final StreamResolver streamResolver;
 
   AppDatabase get _db => database;
   RepositoryAggregator get _aggregator => aggregator;
 
   AppTab _currentTab = AppTab.home;
+  HomeCategoryFilter _homeFilter = HomeCategoryFilter.all;
   bool _initialized = false;
   bool _loadingHome = false;
   bool _loadingSearch = false;
@@ -39,6 +49,7 @@ class AppController extends ChangeNotifier {
   AppSettings _settings = const AppSettings();
 
   AppTab get currentTab => _currentTab;
+  HomeCategoryFilter get homeFilter => _homeFilter;
   bool get isInitialized => _initialized;
   bool get isLoadingHome => _loadingHome;
   bool get isLoadingSearch => _loadingSearch;
@@ -49,6 +60,23 @@ class AppController extends ChangeNotifier {
   List<RepositoryConfig> get activeRepositories =>
       _repositories.where((r) => r.enabled).toList();
   List<CatalogSection> get catalogSections => _catalogSections;
+  List<CatalogSection> get filteredCatalogSections {
+    switch (_homeFilter) {
+      case HomeCategoryFilter.all:
+        return _catalogSections;
+      case HomeCategoryFilter.movies:
+        return _catalogSections
+            .where((s) => s.type == MediaType.movie)
+            .toList();
+      case HomeCategoryFilter.series:
+        return _catalogSections
+            .where((s) => s.type == MediaType.series || s.type == MediaType.anime)
+            .toList();
+      case HomeCategoryFilter.live:
+        return _catalogSections.where((s) => s.type == MediaType.live).toList();
+    }
+  }
+
   List<MediaItem> get myList => _myList;
   List<WatchProgress> get continueWatching => _continueWatching;
   List<HistoryEntry> get history => _history;
@@ -57,23 +85,40 @@ class AppController extends ChangeNotifier {
   AppSettings get settings => _settings;
 
   MediaItem? get featuredItem {
-    for (final section in _catalogSections) {
+    final sections = filteredCatalogSections;
+    // Prefer movies/series with rich widescreen backdrops for the Netflix Hero
+    for (final section in sections) {
+      if (section.type != MediaType.live) {
+        for (final item in section.items) {
+          if (item.effectiveBackdropUrl != null) return item;
+        }
+      }
+    }
+    for (final section in sections) {
       for (final item in section.items) {
-        if (item.backdropUrl != null || item.posterUrl != null) {
+        if (item.effectiveBackdropUrl != null || item.posterUrl != null) {
           return item;
         }
       }
     }
-    if (_catalogSections.isNotEmpty && _catalogSections.first.items.isNotEmpty) {
-      return _catalogSections.first.items.first;
+    if (sections.isNotEmpty && sections.first.items.isNotEmpty) {
+      return sections.first.items.first;
     }
-    if (_myList.isNotEmpty) return _myList.first;
+    if (_homeFilter == HomeCategoryFilter.all && _myList.isNotEmpty) {
+      return _myList.first;
+    }
     return null;
   }
 
   void selectTab(AppTab tab) {
     if (_currentTab == tab) return;
     _currentTab = tab;
+    notifyListeners();
+  }
+
+  void selectHomeCategory(HomeCategoryFilter filter) {
+    _currentTab = AppTab.home;
+    _homeFilter = filter;
     notifyListeners();
   }
 
@@ -122,7 +167,6 @@ class AppController extends ChangeNotifier {
       _addingRepository = false;
       notifyListeners();
 
-      // Fetch catalogs asynchronously so repository addition never blocks the UI
       if (config.hasCatalogs) {
         unawaited(refreshHome());
       }
@@ -283,11 +327,15 @@ class AppController extends ChangeNotifier {
     EpisodeItem? episode,
   }) async {
     final videoId = episode?.id ?? item.id;
-    return _aggregator.fetchStreams(
+    final raw = await _aggregator.fetchStreams(
       _repositories,
       item.type,
       videoId,
       rawType: item.rawType,
+    );
+    return StreamResolver.rankCandidates(
+      raw,
+      preferredLanguage: _settings.preferredLanguage,
     );
   }
 
@@ -312,6 +360,7 @@ class AppController extends ChangeNotifier {
 
   @override
   void dispose() {
+    torrentEngine.dispose();
     _aggregator.dispose();
     super.dispose();
   }
