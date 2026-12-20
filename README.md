@@ -18,7 +18,7 @@
 [![Player](https://img.shields.io/badge/Player-libmpv-09090B?style=for-the-badge&logo=vlcmediaplayer&logoColor=F5A623)](#)
 [![License](https://img.shields.io/badge/License-MIT-09090B?style=for-the-badge&color=F5A623)](LICENSE)
 
-> **Status do Projeto:** Em fase de especificação e preparação de ambiente.
+> **Versão Atual:** `v0.1.0` — Aplicação Desktop Flutter (Linux & Windows) com CI automático no GitHub Actions.
 
 </div>
 
@@ -33,20 +33,20 @@ O **EclipseBox** é um aplicativo desktop nativo e open-source que reúne uma in
 
 ---
 
-## Principais Recursos Planejados
+## Principais Recursos
 
-- **Visual "Eclipse Total":** Interface escura em preto obsidiana (`#09090B`), bordas finas de `1px`, destaques em âmbar solar (`#F5A623`) e **eclipse vetorial interativo** com efeito *parallax* na rolagem.
+- **Visual "Eclipse Total":** Interface escura em preto obsidiana (`#09090B`), bordas finas de `1px`, destaques em âmbar solar (`#F5A623`), animação de abertura com alinhamento do eclipse e **eclipse vetorial interativo** com efeito *parallax* na rolagem e no movimento do mouse.
 - **Experiência Completa Estilo Streaming:**
-  - Tela inicial com **Destaque (Hero)** e carrosséis por categoria.
-  - **Continuar Assistindo** com retomada exata por segundo.
-  - **Minha Lista** e **Histórico** completo salvos localmente em SQLite.
-  - Tela de detalhes com **seletor de temporadas e episódios**.
+  - Tela inicial com **Destaque (Hero)** e carrosséis horizontais por categoria.
+  - **Continuar Assistindo** com barra de progresso exata e retomada automática por segundo.
+  - **Minha Lista** e **Histórico** completo salvos localmente em SQLite (`sqflite_common_ffi`).
+  - Tela de detalhes com **seletor de temporadas e episódios** e escolha de fonte/stream.
 - **Player Nativo de Alta Performance (`libmpv`):**
-  - Reprodução fluida de `.m3u8` (HLS), `.mp4`, `.mkv` com aceleração por hardware.
-  - Troca de faixas de áudio e legendas, atalhos de teclado e botão de **Próximo Episódio**.
+  - Reprodução de `.m3u8` (HLS), `.mp4`, `.mkv` com headers HTTP customizados e aceleração por hardware.
+  - Seletor de **Áudio e Legendas** (internas e externas), atalhos de teclado (`Espaço`, `←/→`, `↑/↓`, `M`, `Esc`) e botão de **Próximo Episódio**.
 - **Sistema Modular de Repositórios:**
-  - Suporte planejado a add-ons HTTP padrão **Stremio** (`manifest.json`).
-  - Suporte planejado a plugins locais em **JavaScript** (`repo.json` / `index.json` via QuickJS).
+  - Suporte a add-ons HTTP padrão **Stremio** (`manifest.json`).
+  - Suporte a plugins locais em **JavaScript** (`repo.json` / `index.json` / `.js` via QuickJS).
 
 ---
 
@@ -68,9 +68,41 @@ O **EclipseBox** é um aplicativo desktop nativo e open-source que reúne uma in
 
 ---
 
+## Como Rodar e Compilar
+
+### Linux (Ubuntu / Debian)
+1. Instale as dependências nativas (Clang, CMake, Ninja, GTK3 e libmpv):
+   ```bash
+   ./scripts/install_linux_deps.sh
+   ```
+2. Instale os pacotes Dart e execute o app:
+   ```bash
+   flutter pub get
+   flutter run -d linux
+   ```
+3. Para gerar o executável de produção:
+   ```bash
+   flutter build linux --release
+   ```
+
+### Windows
+1. Tenha o **Flutter SDK** e o **Visual Studio (Desktop development with C++)** instalados.
+2. Execute:
+   ```powershell
+   flutter pub get
+   flutter run -d windows
+   ```
+3. Para gerar o executável de produção:
+   ```powershell
+   flutter build windows --release
+   ```
+
+---
+
 ## Documentação
 
 - [Especificação Base & Prompt de Arquitetura](docs/PROJECT_PROMPT.md)
+- [Guia de Repositórios & Plugin SDK (`manifest.json` e `.js`)](docs/PLUGIN_SDK.md)
 
 ---
 
