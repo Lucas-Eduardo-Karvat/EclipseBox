@@ -24,8 +24,6 @@ class _NoOpJsEvaluator implements JsEvaluator {
   void dispose() {}
 }
 
-/// Pure Dart in-memory [AppDatabase] for deterministic widget tests under FakeAsync
-/// (real SQLite FFI persistence is verified separately in `test/database_test.dart`).
 class _MemoryAppDatabase extends AppDatabase {
   final Map<String, RepositoryConfig> _repos = {};
   final Map<String, MediaItem> _myList = {};
@@ -35,7 +33,7 @@ class _MemoryAppDatabase extends AppDatabase {
   int _nextHistoryId = 1;
 
   @override
-  Future<Database> open() async => throw UnimplementedError('Not used in memory mock');
+  Future<Database> open() async => throw UnimplementedError('Memory mock');
 
   @override
   Future<void> close() async {}
@@ -101,6 +99,8 @@ class _MemoryAppDatabase extends AppDatabase {
         episodeId: progress.episodeId,
         sourceId: progress.sourceId,
         mediaType: progress.mediaType,
+        rawType: progress.rawType,
+        posterShape: progress.posterShape,
         title: progress.title,
         subtitle: progress.subtitle,
         posterUrl: progress.posterUrl,
@@ -146,7 +146,7 @@ class _TestAppController extends AppController {
 }
 
 void main() {
-  testWidgets('EclipseBox desktop shell navigation, adding repo via URL, My List, and Details', (
+  testWidgets('EclipseBox Netflix top bar, adding repo via URL, My List, and floating Details modal', (
     WidgetTester tester,
   ) async {
     tester.view.physicalSize = const Size(1440, 900);
@@ -185,7 +185,7 @@ void main() {
         return jsonOk({
           'metas': [
             {
-              'id': 'tt2861424',
+              'id': 'demo:rm',
               'type': 'series',
               'name': 'Rick and Morty',
               'releaseInfo': '2013',
@@ -195,16 +195,17 @@ void main() {
           ],
         });
       }
-      if (path.endsWith('/meta/series/tt2861424.json')) {
+      if (path.endsWith('/meta/series/demo%3Arm.json') ||
+          path.endsWith('/meta/series/demo:rm.json')) {
         return jsonOk({
           'meta': {
-            'id': 'tt2861424',
+            'id': 'demo:rm',
             'type': 'series',
             'name': 'Rick and Morty',
             'description': 'Aventuras interdimensionais.',
             'videos': [
               {
-                'id': 'tt2861424:1:1',
+                'id': 'demo:rm:1:1',
                 'season': 1,
                 'episode': 1,
                 'title': 'Pilot',
@@ -237,11 +238,11 @@ void main() {
     );
     await tester.pump();
 
-    // 1. Starts empty with Eclipse welcome hero
+    // 1. Starts empty with minimalist Eclipse Horizon welcome hero
     expect(find.text('Seu cinema modular começa aqui'), findsOneWidget);
     expect(find.text('Adicionar Primeiro Repositório'), findsOneWidget);
 
-    // 2. Navigate to Repositories tab and add a Stremio manifest URL
+    // 2. Navigate to Repositories tab via Netflix top bar and add a Stremio manifest URL
     await tester.tap(find.byKey(const Key('nav_repositories')));
     await tester.pump();
     expect(find.text('Repositórios & Extensões'), findsOneWidget);
@@ -252,32 +253,32 @@ void main() {
     );
     await tester.tap(find.byKey(const Key('add_repo_button')));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 250));
 
     expect(find.text('Demo Catalog'), findsOneWidget);
 
-    // 3. Return to Home — featured Hero & Carousel must now render
+    // 3. Return to Home — Netflix Hero Billboard & Carousel must render
     await tester.tap(find.byKey(const Key('nav_home')));
     await tester.pump();
     expect(find.text('Rick and Morty'), findsWidgets);
 
-    // 4. Add featured item to My List and check Minha Lista tab
-    await tester.tap(find.text('Minha Lista').last);
+    // 4. Add featured item to My List via Hero button and verify Minha Lista tab
+    await tester.tap(find.byKey(const Key('hero_mylist_button')));
     await tester.pump();
 
     await tester.tap(find.byKey(const Key('nav_mylist')));
     await tester.pump();
     expect(find.text('1 salvos'), findsOneWidget);
 
-    // 5. Open Details from My List and verify episode list loads
+    // 5. Tap poster card to open floating Netflix Details Modal and verify episodes load
     await tester.tap(find.byType(MediaPosterCard).first);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 250));
     expect(find.text('Episódios'), findsOneWidget);
     expect(find.text('Pilot'), findsOneWidget);
 
-    // Navigate back & check remaining tabs
-    await tester.tap(find.text('Voltar'));
+    // Close modal & check remaining tabs
+    await tester.tap(find.byKey(const Key('modal_close_button')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
 
