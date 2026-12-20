@@ -27,34 +27,52 @@ class _RepositoriesScreenState extends State<RepositoriesScreen> {
   }
 
   Future<void> _submitUrl() async {
-    final url = _urlController.text.trim();
-    if (url.isEmpty) return;
+    final raw = _urlController.text.trim();
+    if (raw.isEmpty) return;
+
+    final lines = raw
+        .split(RegExp(r'[\r\n]+'))
+        .map((l) => l.trim())
+        .where((l) => l.isNotEmpty)
+        .toList();
 
     setState(() {
       _statusMessage = null;
       _isError = false;
     });
 
-    try {
-      final added = await widget.controller.addRepositoryFromUrl(url);
-      if (!mounted) return;
-      _urlController.clear();
-      setState(() {
-        final suffix = added.hasCatalogs
-            ? 'Catálogos sendo carregados na tela Início.'
-            : 'Add-on de fontes/streams (sem catálogo próprio — fornece vídeos ao abrir títulos de catálogos).';
-        _statusMessage =
-            'Repositório "${added.name}" adicionado (${added.kind.label}). $suffix';
-        _isError = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _statusMessage =
-            'Erro ao adicionar repositório: ${e.toString().replaceFirst('Exception: ', '')}';
-        _isError = true;
-      });
+    final addedNames = <String>[];
+    final errors = <String>[];
+
+    for (final url in lines) {
+      try {
+        final added = await widget.controller.addRepositoryFromUrl(url);
+        addedNames.add(added.name);
+      } catch (e) {
+        errors.add(e.toString().replaceFirst('Exception: ', ''));
+      }
     }
+
+    if (!mounted) return;
+    if (addedNames.isNotEmpty) {
+      _urlController.clear();
+    }
+
+    setState(() {
+      if (errors.isEmpty) {
+        _statusMessage = addedNames.length == 1
+            ? 'Repositório "${addedNames.first}" adicionado com sucesso!'
+            : '${addedNames.length} repositórios adicionados: ${addedNames.join(", ")}.';
+        _isError = false;
+      } else if (addedNames.isNotEmpty) {
+        _statusMessage =
+            'Adicionados: ${addedNames.join(", ")}. Erros: ${errors.join(" | ")}';
+        _isError = true;
+      } else {
+        _statusMessage = 'Erro ao adicionar repositório: ${errors.join(" | ")}';
+        _isError = true;
+      }
+    });
   }
 
   Future<void> _openDirectStreamDialog() async {
@@ -110,7 +128,7 @@ class _RepositoriesScreenState extends State<RepositoriesScreen> {
                       title: title,
                       type: MediaType.movie,
                     ),
-                    streamSource: StreamSource(
+                    preferredSource: StreamSource(
                       url: url,
                       name: 'Stream Direto',
                       addonName: 'URL Manual',
@@ -134,7 +152,7 @@ class _RepositoriesScreenState extends State<RepositoriesScreen> {
         final repos = widget.controller.repositories;
 
         return Padding(
-          padding: const EdgeInsets.fromLTRB(36, 32, 36, 24),
+          padding: const EdgeInsets.fromLTRB(44, 92, 44, 24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -186,10 +204,12 @@ class _RepositoriesScreenState extends State<RepositoriesScreen> {
                           child: TextField(
                             key: const Key('repo_url_input'),
                             controller: _urlController,
+                            minLines: 1,
+                            maxLines: 4,
                             onSubmitted: (_) => _submitUrl(),
                             decoration: const InputDecoration(
                               hintText:
-                                  'https://.../manifest.json  ou  https://.../repo.json',
+                                  'Cole uma ou várias URLs (uma por linha): https://.../manifest.json ou repo.json',
                               prefixIcon: Icon(
                                 Icons.add_link_rounded,
                                 color: EclipseColors.coronaGold,

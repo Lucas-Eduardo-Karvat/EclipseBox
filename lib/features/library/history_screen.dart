@@ -18,7 +18,7 @@ class HistoryScreen extends StatelessWidget {
         final entries = controller.history;
 
         return Padding(
-          padding: const EdgeInsets.fromLTRB(36, 32, 36, 24),
+          padding: const EdgeInsets.fromLTRB(44, 92, 44, 24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -195,13 +195,10 @@ class HistoryScreen extends StatelessWidget {
                             ),
                             OutlinedButton(
                               onPressed: () {
-                                Navigator.of(context).push(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => DetailsScreen(
-                                      controller: controller,
-                                      initialItem: entry.toMediaItem(),
-                                    ),
-                                  ),
+                                showNetflixDetailsModal(
+                                  context,
+                                  controller: controller,
+                                  item: entry.toMediaItem(),
                                 );
                               },
                               child: const Text('Abrir'),

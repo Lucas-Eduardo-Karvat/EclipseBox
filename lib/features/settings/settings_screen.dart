@@ -16,7 +16,7 @@ class SettingsScreen extends StatelessWidget {
         final settings = controller.settings;
 
         return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(36, 32, 36, 40),
+          padding: const EdgeInsets.fromLTRB(44, 92, 44, 40),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 760),
             child: Column(

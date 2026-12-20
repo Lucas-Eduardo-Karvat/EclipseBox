@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/media_models.dart';
@@ -11,9 +10,14 @@ import '../../state/app_controller.dart';
 import '../details/details_screen.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, required this.controller});
+  const HomeScreen({
+    super.key,
+    required this.controller,
+    required this.scrollOffsetNotifier,
+  });
 
   final AppController controller;
+  final ValueNotifier<double> scrollOffsetNotifier;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -21,10 +25,6 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final ScrollController _scrollController = ScrollController();
-  final ValueNotifier<double> _scrollOffset = ValueNotifier<double>(0.0);
-  final ValueNotifier<Offset> _pointerOffset = ValueNotifier<Offset>(
-    Offset.zero,
-  );
 
   @override
   void initState() {
@@ -34,22 +34,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _onScroll() {
     final next = _scrollController.offset;
-    if ((next - _scrollOffset.value).abs() >= 1.0) {
-      _scrollOffset.value = next;
-    }
-  }
-
-  void _onPointerHover(PointerEvent event) {
-    // Only apply subtle pointer parallax when near top hero
-    if (_scrollOffset.value > 380) return;
-    final box = context.findRenderObject() as RenderBox?;
-    if (box == null || !box.hasSize) return;
-    final local = box.globalToLocal(event.position);
-    final nx = ((local.dx / box.size.width) * 2 - 1).clamp(-1.0, 1.0);
-    final ny = ((local.dy / 460.0) * 2 - 1).clamp(-1.0, 1.0);
-    final next = Offset(nx, ny);
-    if ((next - _pointerOffset.value).distance >= 0.025) {
-      _pointerOffset.value = next;
+    if ((next - widget.scrollOffsetNotifier.value).abs() >= 1.5) {
+      widget.scrollOffsetNotifier.value = next;
     }
   }
 
@@ -57,19 +43,22 @@ class _HomeScreenState extends State<HomeScreen> {
   void dispose() {
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
-    _scrollOffset.dispose();
-    _pointerOffset.dispose();
     super.dispose();
   }
 
-  void _openDetails(MediaItem item) {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => DetailsScreen(
-          controller: widget.controller,
-          initialItem: item,
-        ),
-      ),
+  void _openDetailsModal(MediaItem item) {
+    showNetflixDetailsModal(
+      context,
+      controller: widget.controller,
+      item: item,
+    );
+  }
+
+  void _playImmediately(MediaItem item) {
+    launchSmartPlayback(
+      context,
+      controller: widget.controller,
+      item: item,
     );
   }
 
@@ -79,22 +68,26 @@ class _HomeScreenState extends State<HomeScreen> {
       listenable: widget.controller,
       builder: (context, _) {
         final featured = widget.controller.featuredItem;
-        final continueWatching = widget.controller.continueWatching;
-        final myList = widget.controller.myList;
-        final sections = widget.controller.catalogSections;
+        final filter = widget.controller.homeFilter;
+        final continueWatching = filter == HomeCategoryFilter.all
+            ? widget.controller.continueWatching
+            : const [];
+        final myList = filter == HomeCategoryFilter.all
+            ? widget.controller.myList
+            : const [];
+        final sections = widget.controller.filteredCatalogSections;
         final hasRepos = widget.controller.repositories.isNotEmpty;
 
-        // Build lightweight descriptors for lazy SliverList.builder
         final rowBuilders = <WidgetBuilder>[];
 
         if (continueWatching.isNotEmpty) {
           rowBuilders.add(
             (_) => Padding(
-              padding: const EdgeInsets.only(top: 16),
+              padding: const EdgeInsets.only(top: 12),
               child: HorizontalCarousel(
                 title: 'Continuar Assistindo',
                 badge: '${continueWatching.length}',
-                height: 220,
+                height: 218,
                 itemCount: continueWatching.length,
                 itemBuilder: (context, index) {
                   final entry = continueWatching[index];
@@ -110,7 +103,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     landscape: true,
                     progressRatio: entry.progressRatio,
                     subtitleLabel: subtitle,
-                    onTap: () => _openDetails(item),
+                    onTap: () => _openDetailsModal(item),
+                    onQuickPlay: () => _playImmediately(item),
                     onRemoveProgress: () =>
                         widget.controller.removeContinueWatching(entry.key),
                   );
@@ -123,7 +117,7 @@ class _HomeScreenState extends State<HomeScreen> {
         if (myList.isNotEmpty) {
           rowBuilders.add(
             (_) => Padding(
-              padding: const EdgeInsets.only(top: 28),
+              padding: const EdgeInsets.only(top: 26),
               child: HorizontalCarousel(
                 title: 'Minha Lista',
                 badge: '${myList.length}',
@@ -133,7 +127,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   return MediaPosterCard(
                     item: item,
                     isInMyList: true,
-                    onTap: () => _openDetails(item),
+                    onTap: () => _openDetailsModal(item),
+                    onQuickPlay: () => _playImmediately(item),
                     onToggleMyList: () => widget.controller.toggleMyList(item),
                   );
                 },
@@ -146,21 +141,22 @@ class _HomeScreenState extends State<HomeScreen> {
           final isLandscape = section.isLandscapeSection;
           rowBuilders.add(
             (_) => Padding(
-              padding: const EdgeInsets.only(top: 28),
+              padding: const EdgeInsets.only(top: 26),
               child: HorizontalCarousel(
                 title: section.title,
                 badge: section.sourceName,
-                height: isLandscape ? 216 : 304,
+                height: isLandscape ? 222 : 312,
                 itemCount: section.items.length,
                 itemBuilder: (context, index) {
                   final item = section.items[index];
                   return MediaPosterCard(
                     item: item,
-                    width: isLandscape ? 248 : 164,
-                    height: isLandscape ? 140 : 246,
+                    width: isLandscape ? 252 : 166,
+                    height: isLandscape ? 142 : 238,
                     landscape: isLandscape,
                     isInMyList: widget.controller.isInMyList(item.id),
-                    onTap: () => _openDetails(item),
+                    onTap: () => _openDetailsModal(item),
+                    onQuickPlay: () => _playImmediately(item),
                     onToggleMyList: () => widget.controller.toggleMyList(item),
                   );
                 },
@@ -169,129 +165,100 @@ class _HomeScreenState extends State<HomeScreen> {
           );
         }
 
-        return MouseRegion(
-          onHover: _onPointerHover,
-          onExit: (_) => _pointerOffset.value = Offset.zero,
-          child: Stack(
-            children: [
-              // Interactive Eclipse Scroll Parallax Stage (RepaintBoundary isolated)
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                child: IgnorePointer(
-                  child: EclipseInteractiveBackdrop(
-                    scrollOffsetListenable: _scrollOffset,
-                    pointerListenable: _pointerOffset,
-                    height: 460,
+        return CustomScrollView(
+          controller: _scrollController,
+          slivers: [
+            SliverToBoxAdapter(
+              child: featured != null
+                  ? _NetflixHeroBillboard(
+                      item: featured,
+                      isInMyList: widget.controller.isInMyList(featured.id),
+                      onPlay: () => _playImmediately(featured),
+                      onMoreInfo: () => _openDetailsModal(featured),
+                      onToggleMyList: () =>
+                          widget.controller.toggleMyList(featured),
+                    )
+                  : _EmptyHorizonWelcomeHero(
+                      hasRepositories: hasRepos,
+                      isLoading: widget.controller.isLoadingHome,
+                      filter: filter,
+                      scrollOffsetNotifier: widget.scrollOffsetNotifier,
+                      onAddRepository: () =>
+                          widget.controller.selectTab(AppTab.repositories),
+                      onRefresh: widget.controller.refreshHome,
+                      onResetFilter: () => widget.controller
+                          .selectHomeCategory(HomeCategoryFilter.all),
+                    ),
+            ),
+
+            if (widget.controller.isLoadingHome)
+              const SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 40, vertical: 10),
+                  child: LinearProgressIndicator(
+                    minHeight: 2,
+                    color: EclipseColors.coronaGold,
+                    backgroundColor: EclipseColors.surfaceElevated,
                   ),
                 ),
               ),
 
-              CustomScrollView(
-                controller: _scrollController,
-                slivers: [
-                  SliverToBoxAdapter(
-                    child: featured != null
-                        ? _FeaturedHeroBanner(
-                            item: featured,
-                            isInMyList: widget.controller.isInMyList(
-                              featured.id,
-                            ),
-                            scrollOffsetListenable: _scrollOffset,
-                            onPlayOrDetails: () => _openDetails(featured),
-                            onToggleMyList: () =>
-                                widget.controller.toggleMyList(featured),
-                          )
-                        : _EmptyEclipseHero(
-                            hasRepositories: hasRepos,
-                            isLoading: widget.controller.isLoadingHome,
-                            onAddRepository: () => widget.controller.selectTab(
-                              AppTab.repositories,
-                            ),
-                            onRefresh: widget.controller.refreshHome,
-                          ),
-                  ),
+            SliverList.builder(
+              itemCount: rowBuilders.length,
+              itemBuilder: (context, index) {
+                final child = rowBuilders[index](context);
+                // Classic Netflix overlap of the first row into the hero vignette
+                if (index == 0 && featured != null) {
+                  return Transform.translate(
+                    offset: const Offset(0, -34),
+                    child: child,
+                  );
+                }
+                return child;
+              },
+            ),
 
-                  if (widget.controller.isLoadingHome)
-                    const SliverToBoxAdapter(
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: 32,
-                          vertical: 14,
-                        ),
-                        child: LinearProgressIndicator(
-                          minHeight: 2,
-                          color: EclipseColors.coronaAmber,
-                          backgroundColor: EclipseColors.surfaceElevated,
-                        ),
-                      ),
-                    ),
-
-                  SliverList.builder(
-                    itemCount: rowBuilders.length,
-                    itemBuilder: (context, index) => rowBuilders[index](context),
-                  ),
-
-                  const SliverToBoxAdapter(child: SizedBox(height: 56)),
-                ],
-              ),
-            ],
-          ),
+            const SliverToBoxAdapter(child: SizedBox(height: 64)),
+          ],
         );
       },
     );
   }
 }
 
-class _FeaturedHeroBanner extends StatelessWidget {
-  const _FeaturedHeroBanner({
+class _NetflixHeroBillboard extends StatelessWidget {
+  const _NetflixHeroBillboard({
     required this.item,
     required this.isInMyList,
-    required this.scrollOffsetListenable,
-    required this.onPlayOrDetails,
+    required this.onPlay,
+    required this.onMoreInfo,
     required this.onToggleMyList,
   });
 
   final MediaItem item;
   final bool isInMyList;
-  final ValueListenable<double> scrollOffsetListenable;
-  final VoidCallback onPlayOrDetails;
+  final VoidCallback onPlay;
+  final VoidCallback onMoreInfo;
   final VoidCallback onToggleMyList;
 
   @override
   Widget build(BuildContext context) {
-    final imageUrl = item.backdropUrl ?? item.posterUrl;
-
     return SizedBox(
-      height: 450,
+      height: 580,
       width: double.infinity,
       child: Stack(
         fit: StackFit.expand,
         children: [
-          if (imageUrl != null && imageUrl.isNotEmpty)
-            RepaintBoundary(
-              child: ValueListenableBuilder<double>(
-                valueListenable: scrollOffsetListenable,
-                builder: (context, offset, child) {
-                  final parallaxY = (offset * 0.22).clamp(0.0, 84.0);
-                  return Transform.translate(
-                    offset: Offset(0, -parallaxY),
-                    child: child,
-                  );
-                },
-                child: Opacity(
-                  opacity: 0.42,
-                  child: EclipseNetworkImage(
-                    url: imageUrl,
-                    fit: BoxFit.cover,
-                    cacheWidth: 1280,
-                  ),
-                ),
-              ),
-            ),
+          // Full-bleed high-resolution widescreen backdrop (NO cluttering circles on top!)
+          EclipseNetworkImage(
+            url: item.effectiveBackdropUrl,
+            fallbackUrl: item.channelFallbackLogoUrl,
+            fit: BoxFit.cover,
+            cacheWidth: 1600,
+            fallback: Container(color: EclipseColors.surface),
+          ),
 
-          // Smooth vignette into Obsidian background so Eclipse rings shine through
+          // Classic Netflix bottom vignette seamlessly fusing into obsidian background
           IgnorePointer(
             child: DecoratedBox(
               decoration: BoxDecoration(
@@ -299,15 +266,18 @@ class _FeaturedHeroBanner extends StatelessWidget {
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [
-                    EclipseColors.obsidian.withValues(alpha: 0.20),
-                    EclipseColors.obsidian.withValues(alpha: 0.45),
+                    EclipseColors.obsidian.withValues(alpha: 0.35),
+                    Colors.transparent,
+                    EclipseColors.obsidian.withValues(alpha: 0.55),
                     EclipseColors.obsidian,
                   ],
-                  stops: const [0.0, 0.62, 1.0],
+                  stops: const [0.0, 0.28, 0.72, 1.0],
                 ),
               ),
             ),
           ),
+
+          // Classic Netflix left-side legibility vignette
           IgnorePointer(
             child: DecoratedBox(
               decoration: BoxDecoration(
@@ -316,102 +286,159 @@ class _FeaturedHeroBanner extends StatelessWidget {
                   end: Alignment.centerRight,
                   colors: [
                     EclipseColors.obsidian.withValues(alpha: 0.90),
-                    EclipseColors.obsidian.withValues(alpha: 0.28),
+                    EclipseColors.obsidian.withValues(alpha: 0.45),
                     Colors.transparent,
                   ],
-                  stops: const [0.0, 0.55, 1.0],
+                  stops: const [0.0, 0.44, 0.78],
                 ),
               ),
             ),
           ),
 
+          // Hero Title Logo, Metadata & Netflix Action Buttons
           Positioned(
-            left: 36,
-            right: 36,
-            bottom: 32,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: EclipseColors.obsidian.withValues(alpha: 0.72),
-                    borderRadius: BorderRadius.circular(99),
-                    border: Border.all(
-                      color: EclipseColors.coronaAmber.withValues(alpha: 0.55),
-                      width: 1,
+            left: 44,
+            right: 44,
+            bottom: 72,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 620),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // Transparent Movie/Series Logo (Metahub/Cinemeta) or Bold Cinema Headline
+                  if (item.effectiveLogoUrl != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          maxHeight: 108,
+                          maxWidth: 440,
+                        ),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: EclipseNetworkImage(
+                            url: item.effectiveLogoUrl,
+                            fit: BoxFit.contain,
+                            cacheWidth: 560,
+                            fallback: Text(
+                              item.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.displaySmall
+                                  ?.copyWith(fontSize: 44),
+                            ),
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 14),
+                      child: Text(
+                        item.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.displaySmall
+                            ?.copyWith(fontSize: 44),
+                      ),
                     ),
+
+                  // Clean metadata line
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (item.rating != null)
+                        Text(
+                          '★ ${item.rating!.toStringAsFixed(1)}',
+                          style: const TextStyle(
+                            color: EclipseColors.coronaGold,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      if (item.year != null)
+                        Text(
+                          item.year!,
+                          style: const TextStyle(
+                            color: EclipseColors.textPrimary,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      Text(
+                        item.type.singularLabelPtBr,
+                        style: const TextStyle(
+                          color: EclipseColors.textSecondary,
+                          fontSize: 13.5,
+                        ),
+                      ),
+                      if (item.genres.isNotEmpty)
+                        Text(
+                          '•  ${item.genres.take(3).join(' • ')}',
+                          style: const TextStyle(
+                            color: EclipseColors.textSecondary,
+                            fontSize: 13,
+                          ),
+                        ),
+                    ],
                   ),
-                  child: Text(
-                    'EM DESTAQUE • ${item.type.singularLabelPtBr.toUpperCase()}',
-                    style: const TextStyle(
-                      color: EclipseColors.coronaGold,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 1.5,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 680),
-                  child: Text(
-                    item.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                      fontSize: 38,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                if (item.overview.isNotEmpty)
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 580),
-                    child: Text(
+                  const SizedBox(height: 12),
+
+                  if (item.overview.isNotEmpty)
+                    Text(
                       item.overview,
                       maxLines: 3,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        fontSize: 14.5,
+                      style: const TextStyle(
+                        color: Color(0xFFE4E4E7),
+                        fontSize: 15,
+                        height: 1.45,
+                        shadows: [
+                          Shadow(blurRadius: 8, color: Colors.black87),
+                        ],
                       ),
                     ),
+
+                  const SizedBox(height: 24),
+
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 10,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      ElevatedButton.icon(
+                        key: const Key('hero_play_button'),
+                        onPressed: onPlay,
+                        icon: const Icon(Icons.play_arrow_rounded, size: 24),
+                        label: const Text('Assistir'),
+                      ),
+                      OutlinedButton.icon(
+                        key: const Key('hero_info_button'),
+                        onPressed: onMoreInfo,
+                        icon: const Icon(Icons.info_outline_rounded, size: 20),
+                        label: const Text('Mais informações'),
+                      ),
+                      OutlinedButton.icon(
+                        key: const Key('hero_mylist_button'),
+                        onPressed: onToggleMyList,
+                        icon: Icon(
+                          isInMyList ? Icons.check_rounded : Icons.add_rounded,
+                          size: 20,
+                          color: isInMyList
+                              ? EclipseColors.coronaGold
+                              : EclipseColors.textPrimary,
+                        ),
+                        label: Text(
+                          isInMyList ? 'Na Minha Lista' : 'Minha Lista',
+                        ),
+                      ),
+                    ],
                   ),
-                const SizedBox(height: 22),
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 10,
-                  children: [
-                    ElevatedButton.icon(
-                      onPressed: onPlayOrDetails,
-                      icon: const Icon(Icons.play_arrow_rounded, size: 22),
-                      label: const Text('Assistir'),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: onPlayOrDetails,
-                      icon: const Icon(Icons.info_outline_rounded, size: 18),
-                      label: const Text('Mais Informações'),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: onToggleMyList,
-                      icon: Icon(
-                        isInMyList ? Icons.check_rounded : Icons.add_rounded,
-                        size: 18,
-                        color: isInMyList
-                            ? EclipseColors.coronaGold
-                            : EclipseColors.textPrimary,
-                      ),
-                      label: Text(
-                        isInMyList ? 'Na Minha Lista' : 'Minha Lista',
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ],
@@ -420,90 +447,116 @@ class _FeaturedHeroBanner extends StatelessWidget {
   }
 }
 
-class _EmptyEclipseHero extends StatelessWidget {
-  const _EmptyEclipseHero({
+class _EmptyHorizonWelcomeHero extends StatelessWidget {
+  const _EmptyHorizonWelcomeHero({
     required this.hasRepositories,
     required this.isLoading,
+    required this.filter,
+    required this.scrollOffsetNotifier,
     required this.onAddRepository,
     required this.onRefresh,
+    required this.onResetFilter,
   });
 
   final bool hasRepositories;
   final bool isLoading;
+  final HomeCategoryFilter filter;
+  final ValueNotifier<double> scrollOffsetNotifier;
   final VoidCallback onAddRepository;
   final VoidCallback onRefresh;
+  final VoidCallback onResetFilter;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      height: 490,
+    final isFilteredEmpty = filter != HomeCategoryFilter.all && hasRepositories;
+
+    return SizedBox(
+      height: 540,
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 40),
-      alignment: Alignment.bottomLeft,
-      child: Container(
-        constraints: const BoxConstraints(maxWidth: 640),
-        margin: const EdgeInsets.only(bottom: 34),
-        padding: const EdgeInsets.all(28),
-        decoration: BoxDecoration(
-          color: EclipseColors.surface.withValues(alpha: 0.78),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: EclipseColors.borderSubtle, width: 1),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'ECLIPSEBOX',
-              style: TextStyle(
-                color: EclipseColors.coronaGold,
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                letterSpacing: 3.2,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              hasRepositories
-                  ? 'Nenhum catálogo carregado ainda'
-                  : 'Seu cinema modular começa aqui',
-              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                fontSize: 28,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              hasRepositories
-                  ? 'Os repositórios ativos são apenas provedores de streams (sem catálogo próprio) ou ainda estão carregando. Adicione um catálogo (ex.: Cinemeta) para ver filmes e séries na Home.'
-                  : 'O EclipseBox vem vazio por padrão. Cole o link de um repositório (manifest.json padrão Stremio ou repo.json com plugins JS) para preencher sua Home com filmes, séries e canais.',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                fontSize: 14,
-              ),
-            ),
-            const SizedBox(height: 22),
-            Wrap(
-              spacing: 12,
-              runSpacing: 10,
-              children: [
-                ElevatedButton.icon(
-                  onPressed: onAddRepository,
-                  icon: const Icon(Icons.extension_outlined, size: 18),
-                  label: Text(
-                    hasRepositories
-                        ? 'Gerenciar Repositórios'
-                        : 'Adicionar Primeiro Repositório',
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          // Subtle minimalist solar horizon glow ONLY when no backdrop is loaded
+          EclipseHorizonBackdrop(
+            scrollOffsetListenable: scrollOffsetNotifier,
+            height: 540,
+          ),
+
+          Positioned(
+            left: 56,
+            right: 56,
+            bottom: 84,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 620),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'ECLIPSEBOX',
+                    style: TextStyle(
+                      color: EclipseColors.coronaGold,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 3.6,
+                    ),
                   ),
-                ),
-                if (hasRepositories)
-                  OutlinedButton.icon(
-                    onPressed: isLoading ? null : onRefresh,
-                    icon: const Icon(Icons.refresh_rounded, size: 18),
-                    label: const Text('Atualizar Catálogos'),
+                  const SizedBox(height: 12),
+                  Text(
+                    isFilteredEmpty
+                        ? 'Nenhum título nesta categoria'
+                        : (hasRepositories
+                              ? 'Adicione um catálogo para preencher sua Home'
+                              : 'Seu cinema modular começa aqui'),
+                    style: Theme.of(context).textTheme.displaySmall?.copyWith(
+                      fontSize: 36,
+                    ),
                   ),
-              ],
+                  const SizedBox(height: 14),
+                  Text(
+                    isFilteredEmpty
+                        ? 'Os repositórios ativos não possuem catálogos para esta aba no momento.'
+                        : (hasRepositories
+                              ? 'Os repositórios ativos são provedores de fontes (streams) ou ainda estão carregando. Adicione um catálogo como o Cinemeta para exibir filmes e séries.'
+                              : 'O EclipseBox vem vazio por padrão. Cole os links dos seus repositórios (manifest.json padrão Stremio ou repo.json JS) na aba Repositórios para começar.'),
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      fontSize: 15,
+                    ),
+                  ),
+                  const SizedBox(height: 26),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 10,
+                    children: [
+                      if (isFilteredEmpty)
+                        ElevatedButton.icon(
+                          onPressed: onResetFilter,
+                          icon: const Icon(Icons.home_rounded, size: 19),
+                          label: const Text('Voltar para Início'),
+                        )
+                      else
+                        ElevatedButton.icon(
+                          onPressed: onAddRepository,
+                          icon: const Icon(Icons.extension_outlined, size: 19),
+                          label: Text(
+                            hasRepositories
+                                ? 'Gerenciar Repositórios'
+                                : 'Adicionar Primeiro Repositório',
+                          ),
+                        ),
+                      if (hasRepositories && !isFilteredEmpty)
+                        OutlinedButton.icon(
+                          onPressed: isLoading ? null : onRefresh,
+                          icon: const Icon(Icons.refresh_rounded, size: 18),
+                          label: const Text('Atualizar Catálogos'),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

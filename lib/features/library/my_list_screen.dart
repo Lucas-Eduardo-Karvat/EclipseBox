@@ -30,7 +30,7 @@ class _MyListScreenState extends State<MyListScreen> {
                   .toList();
 
         return Padding(
-          padding: const EdgeInsets.fromLTRB(36, 32, 36, 24),
+          padding: const EdgeInsets.fromLTRB(44, 92, 44, 24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -130,13 +130,15 @@ class _MyListScreenState extends State<MyListScreen> {
                         isInMyList: true,
                         onToggleMyList: () =>
                             widget.controller.toggleMyList(item),
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => DetailsScreen(
-                              controller: widget.controller,
-                              initialItem: item,
-                            ),
-                          ),
+                        onTap: () => showNetflixDetailsModal(
+                          context,
+                          controller: widget.controller,
+                          item: item,
+                        ),
+                        onQuickPlay: () => launchSmartPlayback(
+                          context,
+                          controller: widget.controller,
+                          item: item,
                         ),
                       );
                     },
