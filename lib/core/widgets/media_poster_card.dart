@@ -9,18 +9,20 @@ class MediaPosterCard extends StatefulWidget {
     super.key,
     required this.item,
     required this.onTap,
+    this.onQuickPlay,
     this.isInMyList = false,
     this.onToggleMyList,
     this.progressRatio,
     this.subtitleLabel,
     this.onRemoveProgress,
-    this.width = 164,
-    this.height = 246,
+    this.width = 166,
+    this.height = 238,
     this.landscape = false,
   });
 
   final MediaItem item;
   final VoidCallback onTap;
+  final VoidCallback? onQuickPlay;
   final bool isInMyList;
   final VoidCallback? onToggleMyList;
   final double? progressRatio;
@@ -40,8 +42,8 @@ class _MediaPosterCardState extends State<MediaPosterCard> {
   @override
   Widget build(BuildContext context) {
     final imageUrl = widget.landscape
-        ? (widget.item.posterUrl ?? widget.item.backdropUrl)
-        : (widget.item.posterUrl ?? widget.item.backdropUrl);
+        ? (widget.item.posterUrl ?? widget.item.effectiveBackdropUrl)
+        : (widget.item.posterUrl ?? widget.item.effectiveBackdropUrl);
 
     final isLive = widget.item.type == MediaType.live;
 
@@ -53,8 +55,8 @@ class _MediaPosterCardState extends State<MediaPosterCard> {
         child: GestureDetector(
           onTap: widget.onTap,
           child: AnimatedScale(
-            scale: _hovered ? 1.035 : 1.0,
-            duration: const Duration(milliseconds: 150),
+            scale: _hovered ? 1.045 : 1.0,
+            duration: const Duration(milliseconds: 160),
             curve: Curves.easeOutCubic,
             child: SizedBox(
               width: widget.width,
@@ -63,12 +65,12 @@ class _MediaPosterCardState extends State<MediaPosterCard> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   AnimatedContainer(
-                    duration: const Duration(milliseconds: 150),
+                    duration: const Duration(milliseconds: 160),
                     width: widget.width,
                     height: widget.height,
                     decoration: BoxDecoration(
                       color: EclipseColors.card,
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(8),
                       border: Border.all(
                         color: _hovered
                             ? EclipseColors.borderActive
@@ -78,22 +80,21 @@ class _MediaPosterCardState extends State<MediaPosterCard> {
                       boxShadow: _hovered
                           ? [
                               BoxShadow(
-                                color: EclipseColors.coronaAmber.withValues(
-                                  alpha: 0.16,
-                                ),
-                                blurRadius: 16,
-                                spreadRadius: 1,
+                                color: Colors.black.withValues(alpha: 0.65),
+                                blurRadius: 20,
+                                offset: const Offset(0, 10),
                               ),
                             ]
                           : null,
                     ),
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(9),
+                      borderRadius: BorderRadius.circular(7),
                       child: Stack(
                         fit: StackFit.expand,
                         children: [
                           EclipseNetworkImage(
                             url: imageUrl,
+                            fallbackUrl: widget.item.channelFallbackLogoUrl,
                             fit: BoxFit.cover,
                             cacheWidth: widget.landscape ? 520 : 340,
                             fallback: EclipsePlaceholderArtwork(
@@ -112,10 +113,10 @@ class _MediaPosterCardState extends State<MediaPosterCard> {
                                     end: Alignment.bottomCenter,
                                     colors: [
                                       Colors.transparent,
-                                      Colors.black.withValues(alpha: 0.12),
+                                      Colors.black.withValues(alpha: 0.14),
                                       Colors.black.withValues(alpha: 0.72),
                                     ],
-                                    stops: const [0.48, 0.75, 1.0],
+                                    stops: const [0.52, 0.76, 1.0],
                                   ),
                                 ),
                               ),
@@ -134,12 +135,12 @@ class _MediaPosterCardState extends State<MediaPosterCard> {
                                 ),
                                 decoration: BoxDecoration(
                                   color: EclipseColors.obsidian.withValues(
-                                    alpha: 0.84,
+                                    alpha: 0.85,
                                   ),
-                                  borderRadius: BorderRadius.circular(6),
+                                  borderRadius: BorderRadius.circular(5),
                                   border: Border.all(
                                     color: EclipseColors.coronaAmber.withValues(
-                                      alpha: 0.65,
+                                      alpha: 0.7,
                                     ),
                                     width: 1,
                                   ),
@@ -149,7 +150,7 @@ class _MediaPosterCardState extends State<MediaPosterCard> {
                                   children: [
                                     Icon(
                                       Icons.circle,
-                                      size: 7,
+                                      size: 6,
                                       color: EclipseColors.coronaAmber,
                                     ),
                                     SizedBox(width: 4),
@@ -157,7 +158,7 @@ class _MediaPosterCardState extends State<MediaPosterCard> {
                                       'AO VIVO',
                                       style: TextStyle(
                                         color: EclipseColors.coronaGold,
-                                        fontSize: 10,
+                                        fontSize: 9.5,
                                         fontWeight: FontWeight.w700,
                                         letterSpacing: 0.8,
                                       ),
@@ -179,7 +180,7 @@ class _MediaPosterCardState extends State<MediaPosterCard> {
                                   color: EclipseColors.obsidian.withValues(
                                     alpha: 0.82,
                                   ),
-                                  borderRadius: BorderRadius.circular(6),
+                                  borderRadius: BorderRadius.circular(5),
                                   border: Border.all(
                                     color: EclipseColors.borderSubtle,
                                     width: 1,
@@ -190,7 +191,7 @@ class _MediaPosterCardState extends State<MediaPosterCard> {
                                   children: [
                                     const Icon(
                                       Icons.star_rounded,
-                                      size: 12,
+                                      size: 11,
                                       color: EclipseColors.coronaGold,
                                     ),
                                     const SizedBox(width: 3),
@@ -198,7 +199,7 @@ class _MediaPosterCardState extends State<MediaPosterCard> {
                                       widget.item.rating!.toStringAsFixed(1),
                                       style: const TextStyle(
                                         color: EclipseColors.textPrimary,
-                                        fontSize: 11,
+                                        fontSize: 10.5,
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),
@@ -244,26 +245,26 @@ class _MediaPosterCardState extends State<MediaPosterCard> {
                               ),
                             ),
 
-                          // Play indicator on hover
+                          // Instant Play circle on hover
                           if (_hovered)
                             Center(
-                              child: Container(
-                                width: 42,
-                                height: 42,
-                                decoration: BoxDecoration(
-                                  color: EclipseColors.obsidian.withValues(
-                                    alpha: 0.82,
+                              child: InkWell(
+                                onTap: widget.onQuickPlay ?? widget.onTap,
+                                borderRadius: BorderRadius.circular(30),
+                                child: Container(
+                                  width: 44,
+                                  height: 44,
+                                  decoration: BoxDecoration(
+                                    color: EclipseColors.playWhite.withValues(
+                                      alpha: 0.94,
+                                    ),
+                                    shape: BoxShape.circle,
                                   ),
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: EclipseColors.coronaGold,
-                                    width: 1,
+                                  child: const Icon(
+                                    Icons.play_arrow_rounded,
+                                    color: EclipseColors.obsidian,
+                                    size: 26,
                                   ),
-                                ),
-                                child: const Icon(
-                                  Icons.play_arrow_rounded,
-                                  color: EclipseColors.coronaGold,
-                                  size: 24,
                                 ),
                               ),
                             ),
@@ -276,7 +277,7 @@ class _MediaPosterCardState extends State<MediaPosterCard> {
                               bottom: 0,
                               child: Container(
                                 height: 3,
-                                color: Colors.white.withValues(alpha: 0.16),
+                                color: Colors.white.withValues(alpha: 0.2),
                                 alignment: Alignment.centerLeft,
                                 child: FractionallySizedBox(
                                   widthFactor: widget.progressRatio!.clamp(

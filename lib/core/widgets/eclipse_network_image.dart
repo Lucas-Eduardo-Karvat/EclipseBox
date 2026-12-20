@@ -5,26 +5,45 @@ import 'package:material_ui/material_ui.dart';
 import '../models/media_models.dart';
 import '../theme/eclipse_theme.dart';
 
-/// Fast desktop network image widget that avoids JSON cache disk thrashing and
-/// negatively caches unreachable hosts (such as ISP-blocked domains) so dead
-/// image URLs render fallback artwork in 0ms without blocking scrolling.
+/// Fast desktop network image widget with:
+/// - GPU `cacheWidth` downsampling,
+/// - Negative caching of DNS-blocked/unreachable hosts (like `reidosembeds.lat`)
+///   so blocked domains never stall scrolling,
+/// - Automatic secondary [fallbackUrl] rendering (e.g., official transparent
+///   TV channel logos from `tv-logo/tv-logos` centered on a sleek studio tile).
 class EclipseNetworkImage extends StatelessWidget {
   const EclipseNetworkImage({
     super.key,
     required this.url,
+    this.fallbackUrl,
     this.fit = BoxFit.cover,
+    this.fallbackFit = BoxFit.contain,
     this.cacheWidth,
     this.fallback,
   });
 
   final String? url;
+  final String? fallbackUrl;
   final BoxFit fit;
+  final BoxFit fallbackFit;
   final int? cacheWidth;
   final Widget? fallback;
 
   static final Map<String, DateTime> _deadHosts = {};
   static final Set<String> _failedUrls = {};
   static const Duration _deadHostCooldown = Duration(minutes: 5);
+
+  static const Map<String, String> _headers = {
+    'User-Agent':
+        'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+    'Accept': 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+  };
+
+  static bool _isValidHttpUrl(String? raw) {
+    if (raw == null) return false;
+    final trimmed = raw.trim();
+    return trimmed.startsWith('http://') || trimmed.startsWith('https://');
+  }
 
   static bool _isKnownUnavailable(String targetUrl) {
     if (_failedUrls.contains(targetUrl)) return true;
@@ -60,27 +79,56 @@ class EclipseNetworkImage extends StatelessWidget {
     _failedUrls.clear();
   }
 
+  Widget _buildFallbackLogoOrPlaceholder() {
+    final secondary = fallbackUrl?.trim();
+    if (_isValidHttpUrl(secondary) && !_isKnownUnavailable(secondary!)) {
+      return Container(
+        decoration: const BoxDecoration(
+          gradient: RadialGradient(
+            center: Alignment.center,
+            radius: 0.95,
+            colors: [Color(0xFF22222B), Color(0xFF101015)],
+          ),
+        ),
+        padding: const EdgeInsets.all(22),
+        alignment: Alignment.center,
+        child: Image.network(
+          secondary,
+          fit: fallbackFit,
+          cacheWidth: cacheWidth ?? 360,
+          gaplessPlayback: true,
+          filterQuality: FilterQuality.medium,
+          headers: _headers,
+          frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+            if (wasSynchronouslyLoaded || frame != null) {
+              return child;
+            }
+            return fallback ?? const SizedBox.shrink();
+          },
+          errorBuilder: (context, error, stackTrace) {
+            _recordFailure(secondary, error);
+            return fallback ?? const SizedBox.shrink();
+          },
+        ),
+      );
+    }
+    return fallback ?? const SizedBox.shrink();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final trimmed = url?.trim();
-    if (trimmed == null ||
-        trimmed.isEmpty ||
-        (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) ||
-        _isKnownUnavailable(trimmed)) {
-      return fallback ?? const SizedBox.shrink();
+    final primary = url?.trim();
+    if (!_isValidHttpUrl(primary) || _isKnownUnavailable(primary!)) {
+      return _buildFallbackLogoOrPlaceholder();
     }
 
     return Image.network(
-      trimmed,
+      primary,
       fit: fit,
       cacheWidth: cacheWidth,
       gaplessPlayback: true,
       filterQuality: FilterQuality.medium,
-      headers: const {
-        'User-Agent':
-            'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-        'Accept': 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
-      },
+      headers: _headers,
       frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
         if (wasSynchronouslyLoaded || frame != null) {
           return child;
@@ -88,8 +136,8 @@ class EclipseNetworkImage extends StatelessWidget {
         return fallback ?? const SizedBox.shrink();
       },
       errorBuilder: (context, error, stackTrace) {
-        _recordFailure(trimmed, error);
-        return fallback ?? const SizedBox.shrink();
+        _recordFailure(primary, error);
+        return _buildFallbackLogoOrPlaceholder();
       },
     );
   }
@@ -116,18 +164,18 @@ class EclipsePlaceholderArtwork extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: isLive
-              ? const [Color(0xFF1D1812), Color(0xFF0E0E13)]
+              ? const [Color(0xFF211C16), Color(0xFF0E0E13)]
               : const [Color(0xFF1A1A22), Color(0xFF0E0E13)],
         ),
       ),
-      padding: EdgeInsets.all(compact ? 10 : 14),
+      padding: EdgeInsets.all(compact ? 10 : 16),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(
-            isLive ? Icons.live_tv_rounded : Icons.movie_filter_outlined,
-            color: EclipseColors.coronaAmber.withValues(alpha: 0.55),
-            size: compact ? 24 : 30,
+            isLive ? Icons.live_tv_rounded : Icons.movie_creation_outlined,
+            color: EclipseColors.coronaGold.withValues(alpha: 0.60),
+            size: compact ? 22 : 28,
           ),
           if (!compact) ...[
             const SizedBox(height: 8),
@@ -137,9 +185,9 @@ class EclipsePlaceholderArtwork extends StatelessWidget {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                color: EclipseColors.textSecondary,
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
+                color: EclipseColors.textPrimary,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ],
